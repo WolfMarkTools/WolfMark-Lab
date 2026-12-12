@@ -71,6 +71,9 @@ how to clone this repository and put the tool on `PYTHONPATH`.
   on an explicit model/reasoning policy even when LazyCodex rewrites its config.
   Install (requires [LazyCodex](https://github.com/code-yeongyu/lazycodex) in Codex):
   `node tools/lazycodex-model-policy/scripts/install.mjs --help` shows usage.
+- **[SpendLedger](./tools/spendledger/)** — cross-harness agent spend accounting: Claude Code
+  and Codex log tokens by project, estimated costs from an editable price table, budgets with
+  warn/over alerts; unknown models counted separately, never silently priced.
 - **[PinWatch](./tools/pinwatch/)** — pins installed skills/MCP servers (hashes + capability
   manifest) and reports silent drift — new scripts, hosts, env vars, commands — until re-accepted.
 - **[SafeSample](./tools/safesample/)** — anonymised database snapshots an agent may safely
@@ -124,6 +127,7 @@ npx skills add WolfMarkTools/WolfMark-Lab -s docs-reality -y --full-depth
 | [bugbundle](./skills/bugbundle/SKILL.md) | a human reported a browser bug vaguely and it needs an agent-ready bundle |
 | [safesample](./skills/safesample/SKILL.md) | before giving an agent a copy of a real database |
 | [pinwatch](./skills/pinwatch/SKILL.md) | before trusting an installed skill/MCP server again after time has passed |
+| [spendledger](./skills/spendledger/SKILL.md) | checking actual agent spend across harnesses/projects, or before a long run |
 
 ## Development
 
