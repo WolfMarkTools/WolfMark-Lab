@@ -71,6 +71,9 @@ how to clone this repository and put the tool on `PYTHONPATH`.
   on an explicit model/reasoning policy even when LazyCodex rewrites its config.
   Install (requires [LazyCodex](https://github.com/code-yeongyu/lazycodex) in Codex):
   `node tools/lazycodex-model-policy/scripts/install.mjs --help` shows usage.
+- **[BugBundle](./tools/bugbundle/)** — turns a human browser bug report (capture snippet:
+  URL, viewport, console errors, failed requests, clicked element) into a local agent-ready
+  bundle folder with secrets scrubbed.
 - **[EnvVault](./tools/envvault/)** — secret-blind .env access for agents: structure-only
   view, sealed values, inject-without-printing command runner with redaction and access log.
 - **[shared](./tools/shared/)** — shared primitives (redaction, fingerprints, approval
@@ -113,6 +116,7 @@ npx skills add WolfMarkTools/WolfMark-Lab -s docs-reality -y --full-depth
 | [respect-explicit-boundaries](./skills/respect-explicit-boundaries/SKILL.md) | before crossing any explicit user boundary or approval line |
 | [lazycodex-model-policy](./tools/lazycodex-model-policy/skills/lazycodex-model-policy/SKILL.md) | installing/inspecting the LazyCodex model policy (Codex only) |
 | [envvault](./skills/envvault/SKILL.md) | running/testing an app whose .env secrets must stay out of agent context |
+| [bugbundle](./skills/bugbundle/SKILL.md) | a human reported a browser bug vaguely and it needs an agent-ready bundle |
 
 ## Development
 
