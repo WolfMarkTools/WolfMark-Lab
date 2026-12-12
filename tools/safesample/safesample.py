@@ -11,7 +11,7 @@ Deterministic: the same input and seed produce the same masked
 output. Mapping is built in memory, so v0.1 targets development-scale
 databases. Stdlib only; the input database is never modified.
 """
-import argparse, hashlib, json, re, shutil, sqlite3, sys
+import argparse, hashlib, json, re, sqlite3, sys
 from pathlib import Path as _Path
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -88,8 +88,9 @@ class Mapper:
         # keep uniqueness within a kind for non-id kinds by counter suffix if needed
         seen = self.used.setdefault(kind, set())
         base = out; i = 2
-        while out in seen and kind not in ("address",):
+        while out in seen:  # address included: UNIQUE columns must not collapse
             if kind == "email": out = f"user{n % 100000}-{i}@example.invalid"
+            elif kind == "address": out = f"{base} Unit {i}"
             elif kind == "id" and isinstance(value, int): out = base + i
             else: out = f"{base}-{i}"
             i += 1
@@ -102,8 +103,30 @@ def _tables(con):
 def _columns(con, table):
     return [r[1] for r in con.execute(f'PRAGMA table_info("{table}")')]
 
+def _pk_column(con, table):
+    for r in con.execute(f'PRAGMA table_info("{table}")'):
+        if r[5]: return r[1]
+    return None
+
+def _fk_align(con, prof, keep):
+    """Declared FK child columns adopt the referenced column's kind, so
+    one original value maps to one masked value across the relationship
+    (e.g. orders.contact_id TEXT REFERENCES users(email) must mask as
+    email, not as id). Two passes settle chains."""
+    for _ in range(2):
+        for t in prof:
+            try: fks = con.execute(f'PRAGMA foreign_key_list("{t}")').fetchall()
+            except Exception: continue
+            for fk in fks:  # (id, seq, table, from, to, on_update, on_delete, match)
+                child, parent_table, parent_col = fk[3], fk[2], fk[4] or _pk_column(con, fk[2])
+                if f"{t}.{child}" in keep: continue
+                parent_kind = prof.get(parent_table, {}).get(parent_col) if parent_col else None
+                if parent_kind: prof[t][child] = parent_kind
+    return prof
+
 def profile(con, keep=()):
-    """{table: {column: kind-or-None}} using name hints + sampled values."""
+    """{table: {column: kind-or-None}} using name hints + sampled values,
+    with declared foreign-key columns aligned to their parent kind."""
     prof = {}
     for t in _tables(con):
         prof[t] = {}
@@ -111,19 +134,25 @@ def profile(con, keep=()):
             if f"{t}.{c}" in keep: prof[t][c] = None; continue
             rows = con.execute(f'SELECT "{c}" FROM "{t}" WHERE "{c}" IS NOT NULL LIMIT 200').fetchall()
             prof[t][c] = detect_kind(c, [r[0] for r in rows])
-    return prof
+    return _fk_align(con, prof, set(keep))
 
 def scrub(src_path, out_path, seed="safesample-v1", keep=()):
     """Copy src→out, mask detected columns in the copy, verify, return manifest."""
     if _Path(src_path).resolve() == _Path(out_path).resolve():
         raise ValueError("output must differ from input (input is never modified)")
-    shutil.copyfile(src_path, out_path)
-    src = sqlite3.connect(f"file:{src_path}?mode=ro", uri=True)
-    prof = profile(src, keep=set(keep)); src.close()
-    mapper = Mapper(seed)
+    # Snapshot via the backup API from one source connection: a plain
+    # file copy misses committed WAL contents not yet checkpointed.
     out = sqlite3.connect(out_path)
+    src = sqlite3.connect(f"file:{src_path}?mode=ro", uri=True)
+    try:
+        src.backup(out)
+        prof = profile(src, keep=set(keep))
+    finally:
+        src.close()
+    mapper = Mapper(seed)
     masked_cols = {}
     try:
+        out.execute("PRAGMA secure_delete=ON")  # zero freed cells instead of leaving originals behind
         out.execute("PRAGMA foreign_keys=OFF")
         for t, cols in prof.items():
             for c, kind in cols.items():
@@ -135,10 +164,11 @@ def scrub(src_path, out_path, seed="safesample-v1", keep=()):
                     seen.add(str(val))
                 masked_cols[f"{t}.{c}"] = {"kind": kind, "distinct_masked": len(seen)}
         out.commit()
+        out.execute("VACUUM")  # rebuild the file so no freed page retains original values
         residual = verify(out_path, prof)
     finally:
         out.close()
-    manifest = {"tool": "safesample", "version": "0.1.0", "seed": seed,
+    manifest = {"tool": "safesample", "version": "0.1.1", "seed": seed,
                 "source": str(src_path), "output": str(out_path),
                 "masked_columns": masked_cols, "keep_columns": sorted(keep),
                 "verification": residual}

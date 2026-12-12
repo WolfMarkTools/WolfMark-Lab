@@ -67,6 +67,72 @@ class TestSafeSample(unittest.TestCase):
             with self.assertRaises(ValueError):
                 scrub(src, src)
 
+    def test_wal_snapshot_includes_uncheckpointed_rows(self):
+        # Regression: copyfile missed committed WAL contents; profiling
+        # (via live conn) saw rows the copied file did not have.
+        with tempfile.TemporaryDirectory() as d:
+            src, out = str(Path(d) / "wal.db"), str(Path(d) / "s.db")
+            con = sqlite3.connect(src)
+            con.execute("PRAGMA journal_mode=WAL")
+            con.execute("PRAGMA wal_autocheckpoint=0")
+            con.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)")
+            con.execute("INSERT INTO users VALUES (1, 'wal@realmail.example')")
+            con.commit()  # stays in -wal file while con is open
+            scrub(src, out)  # must snapshot through the WAL
+            con.close()
+            got = sqlite3.connect(out).execute("SELECT email FROM users").fetchall()
+            self.assertEqual(len(got), 1)
+            self.assertTrue(got[0][0].endswith("@example.invalid"))
+
+    def test_no_original_secret_bytes_in_output_file(self):
+        # Regression: with secure_delete OFF, UPDATEs left original
+        # values readable in freed pages while SQL verification passed.
+        with tempfile.TemporaryDirectory() as d:
+            src, out = str(Path(d) / "p.db"), str(Path(d) / "s.db")
+            token = "ORIGINALSECRET-" + "x" * 400
+            con = sqlite3.connect(src)
+            con.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, api_token TEXT)")
+            con.execute("INSERT INTO t VALUES (1, ?)", (token,))
+            con.commit(); con.close()
+            scrub(src, out)
+            raw = Path(out).read_bytes()
+            self.assertNotIn(token.encode(), raw)
+            self.assertNotIn(token[:60].encode(), raw)
+
+    def test_fk_kind_alignment_preserves_join(self):
+        # Regression: orders.contact_id (kind=id by name) referencing
+        # users(email) (kind=email) masked to two different values.
+        with tempfile.TemporaryDirectory() as d:
+            src, out = str(Path(d) / "p.db"), str(Path(d) / "s.db")
+            con = sqlite3.connect(src)
+            con.executescript("""
+            CREATE TABLE users (email TEXT PRIMARY KEY, full_name TEXT);
+            CREATE TABLE orders (id INTEGER PRIMARY KEY, contact_id TEXT REFERENCES users(email), total REAL);
+            INSERT INTO users VALUES ('ada@realmail.example', 'Ada Realperson');
+            INSERT INTO orders VALUES (1, 'ada@realmail.example', 3.5);
+            """)
+            con.commit(); con.close()
+            m = scrub(src, out)
+            self.assertEqual(m["masked_columns"]["orders.contact_id"]["kind"], "email")
+            con = sqlite3.connect(out)
+            self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM orders o JOIN users u ON u.email=o.contact_id").fetchone()[0], 1)
+
+    def test_address_collisions_resolved(self):
+        # Regression: address masking exempted itself from collision
+        # handling — 901 distinct addresses (only 900 generated) either
+        # failed UNIQUE or silently collapsed.
+        with tempfile.TemporaryDirectory() as d:
+            src, out = str(Path(d) / "p.db"), str(Path(d) / "s.db")
+            con = sqlite3.connect(src)
+            con.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, address TEXT UNIQUE)")
+            con.executemany("INSERT INTO users VALUES (?,?)",
+                            [(i, f"{i} Unique Street {i}") for i in range(1, 902)])
+            con.commit(); con.close()
+            scrub(src, out)
+            vals = [r[0] for r in sqlite3.connect(out).execute("SELECT address FROM users")]
+            self.assertEqual(len(set(vals)), 901)
+
     def test_keep_column(self):
         with tempfile.TemporaryDirectory() as d:
             src, out = str(Path(d) / "p.db"), str(Path(d) / "s.db")
