@@ -78,15 +78,46 @@ class TestSpendLedger(unittest.TestCase):
             rows = [
                 {"type": "session_meta", "payload": {"cwd": "/work/beta"}},
                 {"type": "event_msg", "timestamp": "2026-12-11T12:00:00Z",
-                 "payload": {"type": "token_count", "info": {"last_token_usage": {"input_tokens": 7000, "output_tokens": 300, "cached_input_tokens": 2000, "cache_write_input_tokens": 0}, "total_token_usage": {"input_tokens": 999999}}}},
+                 "payload": {"type": "token_count", "info": {"last_token_usage": {"input_tokens": 7000, "output_tokens": 300, "cached_input_tokens": 2000, "cache_write_input_tokens": 0}, "total_token_usage": {"input_tokens": 7000, "output_tokens": 300, "cached_input_tokens": 2000, "cache_write_input_tokens": 0}}}},
                 {"type": "event_msg", "timestamp": "2026-12-11T12:05:00Z",
-                 "payload": {"type": "token_count", "info": {"last_token_usage": {"input_tokens": 1000, "output_tokens": 100, "cached_input_tokens": 0, "cache_write_input_tokens": 0}}}},
+                 "payload": {"type": "token_count", "info": {"last_token_usage": {"input_tokens": 1000, "output_tokens": 100, "cached_input_tokens": 0, "cache_write_input_tokens": 0}, "total_token_usage": {"input_tokens": 8000, "output_tokens": 400, "cached_input_tokens": 2000, "cache_write_input_tokens": 0}}}},
             ]
             Path(f).write_text("\n".join(json.dumps(r) for r in rows))
             ev = parse_codex_file(f)
             self.assertEqual(len(ev), 2)
             self.assertEqual(sum(e["input"] for e in ev), 8000)  # last_* deltas, not totals
             self.assertEqual(ev[0]["project"], "beta")
+
+    def test_repeated_snapshots_counted_once(self):
+        # Follow-up regression (P1): rate-limit-only updates repeat the
+        # same cumulative snapshot; counting each double-counts turns.
+        with tempfile.TemporaryDirectory() as d:
+            f = str(Path(d) / "x.jsonl")
+            snap = {"type": "event_msg", "timestamp": "2026-12-11T12:00:00Z",
+                    "payload": {"type": "token_count", "info": {
+                        "last_token_usage": {"input_tokens": 1000, "output_tokens": 10},
+                        "total_token_usage": {"input_tokens": 1000, "output_tokens": 10}}}}
+            rows = [snap, {**snap, "timestamp": "2026-12-11T12:01:00Z"}]
+            Path(f).write_text("\n".join(json.dumps(r) for r in rows))
+            ev = parse_codex_file(f)
+            self.assertEqual(sum(e["input"] for e in ev), 1000)
+
+    def test_turn_context_model_preserved_for_pricing(self):
+        # Follow-up regression (P2): token_count snapshots carry no
+        # model; the rollout's turn_context does, and pricing needs it.
+        with tempfile.TemporaryDirectory() as d:
+            f = str(Path(d) / "x.jsonl")
+            rows = [
+                {"type": "turn_context", "payload": {"model": "gpt-test-1"}},
+                {"type": "event_msg", "timestamp": "2026-12-11T12:00:00Z",
+                 "payload": {"type": "token_count", "info": {"last_token_usage": {"input_tokens": 1000000, "output_tokens": 0},
+                                                              "total_token_usage": {"input_tokens": 1000000, "output_tokens": 0}}}},
+            ]
+            Path(f).write_text("\n".join(json.dumps(r) for r in rows))
+            ev = parse_codex_file(f)
+            self.assertEqual(ev[0]["model"], "gpt-test-1")
+            rep = aggregate(ev, days=None, prices=[("gpt-test", {"input": 2.0, "output": 10.0, "cache_read": 0.0, "cache_write": 0.0})])
+            self.assertAlmostEqual(rep["total_est_cost_usd"], 2.0)
 
     def test_mixed_rollout_not_double_counted(self):
         # Regression (P1 companion): files with token_usage_record must

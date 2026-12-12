@@ -65,7 +65,8 @@ def _codex_event(o, payload, u, cwd):
 
 def parse_codex_file(path):
     records, snapshots = [], []
-    cwd = None
+    cwd, cur_model = None, None
+    prev_total, prev_last = None, None
     for line in _Path(path).read_text(errors="ignore").splitlines():
         try: o = json.loads(line)
         except Exception: continue
@@ -73,14 +74,33 @@ def parse_codex_file(path):
         if o.get("type") == "session_meta":
             cwd = payload.get("cwd") or cwd
             continue
+        if o.get("type") == "turn_context":
+            if payload.get("model"): cur_model = payload["model"]  # token_count snapshots carry no model
+            continue
         if o.get("type") == "token_usage_record":
             u = payload.get("usage")  # per-turn usage; thread totals would double-count
             if isinstance(u, dict): records.append(_codex_event(o, payload, u, cwd))
         elif o.get("type") == "event_msg" and payload.get("type") == "token_count":
-            # Older rollouts record usage only as token_count snapshots;
-            # last_token_usage is the per-turn delta (total would re-count).
-            u = (payload.get("info") or {}).get("last_token_usage")
-            if isinstance(u, dict): snapshots.append(_codex_event(o, payload, u, cwd))
+            # Older rollouts record usage only as token_count snapshots.
+            # Snapshots repeat when only rate-limit info changes, so emit
+            # only the newly accrued delta vs the previous cumulative total.
+            info = payload.get("info") or {}
+            total, last = info.get("total_token_usage"), info.get("last_token_usage")
+            if isinstance(total, dict):
+                if prev_total is not None and total == prev_total: continue
+                if prev_total is None:
+                    u = total
+                else:
+                    u = {k: max(0, (total.get(k, 0) or 0) - (prev_total.get(k, 0) or 0))
+                         for k in ("input_tokens", "output_tokens", "cached_input_tokens", "cache_write_input_tokens")}
+                prev_total = total
+            elif isinstance(last, dict):
+                if last == prev_last: continue  # repeated snapshot, not new usage
+                u = last; prev_last = last
+            else:
+                continue
+            ev_payload = {**payload, "model": payload.get("model") or cur_model}
+            snapshots.append(_codex_event(o, ev_payload, u, cwd))
     # Files with token_usage_record entries use those exclusively —
     # counting token_count snapshots too would double-count the turns.
     return records or snapshots
