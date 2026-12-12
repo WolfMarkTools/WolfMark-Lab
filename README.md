@@ -71,6 +71,8 @@ how to clone this repository and put the tool on `PYTHONPATH`.
   on an explicit model/reasoning policy even when LazyCodex rewrites its config.
   Install (requires [LazyCodex](https://github.com/code-yeongyu/lazycodex) in Codex):
   `node tools/lazycodex-model-policy/scripts/install.mjs --help` shows usage.
+- **[PinWatch](./tools/pinwatch/)** — pins installed skills/MCP servers (hashes + capability
+  manifest) and reports silent drift — new scripts, hosts, env vars, commands — until re-accepted.
 - **[SafeSample](./tools/safesample/)** — anonymised database snapshots an agent may safely
   touch: PII profiling, deterministic FK-consistent masking, residual verification, and a
   proof note that lists unverified columns honestly (SQLite engine in v0.1).
@@ -121,6 +123,7 @@ npx skills add WolfMarkTools/WolfMark-Lab -s docs-reality -y --full-depth
 | [envvault](./skills/envvault/SKILL.md) | running/testing an app whose .env secrets must stay out of agent context |
 | [bugbundle](./skills/bugbundle/SKILL.md) | a human reported a browser bug vaguely and it needs an agent-ready bundle |
 | [safesample](./skills/safesample/SKILL.md) | before giving an agent a copy of a real database |
+| [pinwatch](./skills/pinwatch/SKILL.md) | before trusting an installed skill/MCP server again after time has passed |
 
 ## Development
 
