@@ -61,6 +61,41 @@ class TestBugBundle(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 build_bundle(CAP, str(Path(d) / "b"), screenshot=str(Path(d) / "nope.png"))
 
+    def test_bearer_credential_fully_redacted(self):
+        # Regression (P1): shared redactor consumed only "Bearer", leaving
+        # the credential after the scheme visible in both artifacts.
+        cap = dict(CAP)
+        cap["console"] = [{"level": "error", "text": "Authorization: Bearer abc123SensitiveCredential rejected"}]
+        md = render_markdown(cap)
+        self.assertNotIn("abc123SensitiveCredential", md)
+        self.assertIn("Authorization", md)
+        with tempfile.TemporaryDirectory() as d:
+            out = str(Path(d) / "b")
+            build_bundle(cap, out)
+            self.assertNotIn("abc123SensitiveCredential", Path(out, "bundle.json").read_text())
+
+    def test_unknown_status_not_failed(self):
+        # Regression (P2): zero-size resource timings are privacy masking
+        # on successful cross-origin loads, not failures.
+        cap = dict(CAP)
+        cap["network"] = [{"method": "GET", "url": "https://cdn.example/app.js", "status": "unknown"},
+                          {"method": "GET", "url": "https://cdn.example/legacy.js", "status": 0},
+                          {"method": "POST", "url": "https://shop.example/api/pay", "status": 500}]
+        md = render_markdown(cap)
+        self.assertNotIn("cdn.example", md)
+        self.assertIn("api/pay", md)
+        with tempfile.TemporaryDirectory() as d:
+            s = build_bundle(cap, str(Path(d) / "b"))
+            self.assertEqual(s["failed_requests"], 1)
+
+    def test_capture_snippet_listeners(self):
+        # Regression (P2): uncaught errors/rejections bypass console.error.
+        js = (Path(__file__).parent / "capture.js").read_text()
+        self.assertIn('addEventListener("error"', js)
+        self.assertIn('addEventListener("unhandledrejection"', js)
+        self.assertIn('status: "unknown"', js)
+        self.assertNotIn("status: 0", js)
+
     def test_minimal_capture(self):
         md = render_markdown({})
         self.assertIn("Not provided", md)

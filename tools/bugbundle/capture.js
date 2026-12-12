@@ -22,6 +22,14 @@
       orig.apply(null, arguments);
     };
   });
+  // Uncaught errors bypass console.error entirely; capture them too.
+  window.addEventListener("error", function (ev) {
+    consoleLog.push({ level: "error", text: ((ev.message || "Uncaught error") + " @ " + (ev.filename || "") + ":" + (ev.lineno || "")).slice(0, 500) });
+  });
+  window.addEventListener("unhandledrejection", function (ev) {
+    var r = ev.reason;
+    consoleLog.push({ level: "error", text: ("Unhandled rejection: " + ((r && r.message) || String(r))).slice(0, 500) });
+  });
   var lastElement = null;
   document.addEventListener("click", function (ev) {
     var el = ev.target, path = [];
@@ -38,7 +46,9 @@
     var failed = [];
     try {
       performance.getEntriesByType("resource").forEach(function (r) {
-        if (r.transferSize === 0 && r.decodedBodySize === 0) failed.push({ method: "GET", url: r.name, status: 0 });
+        // Zero sizes also mean Timing-Allow-Origin masking on successful
+        // cross-origin resources — observable status is "unknown", not failure.
+        if (r.transferSize === 0 && r.decodedBodySize === 0) failed.push({ method: "GET", url: r.name, status: "unknown" });
       });
     } catch (e) {}
     return {

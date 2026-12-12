@@ -43,10 +43,10 @@ python3 -m unittest discover -s tools/bugbundle -v
 
 ## Version and licence
 
-Version 0.1.0 — see `CHANGELOG.md`. Licence: MIT (see the repository-root `LICENSE`).
+Version 0.1.1 — see `CHANGELOG.md`. Licence: MIT (see the repository-root `LICENSE`).
 
 ## Limits
 
-- The snippet only sees console entries logged after it runs, and infers failed resources from performance timings; a full network capture needs an extension or devtools export, which you can pass in as the `network` field of the capture JSON.
+- The snippet only sees console entries logged after it runs (it does capture uncaught errors and unhandled rejections). Zero-size resource timings are reported as status `unknown` — they also occur for successful cross-origin loads under Timing-Allow-Origin masking — so a full network capture still needs an extension or devtools export, which you can pass in as the `network` field of the capture JSON.
 - Sanitization redacts secret-shaped assignments and credential query parameters (`token`, `session`, `secret`, `api_key`, `access_token`, `auth`, `password`). It is a practical scrub, not a guarantee: review `bundle.json` before sharing outside the team.
 - Screenshot capture is deliberately out of the snippet (no bundled page-rendering library); attach one with `--screenshot`.
