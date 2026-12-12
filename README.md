@@ -71,6 +71,9 @@ how to clone this repository and put the tool on `PYTHONPATH`.
   on an explicit model/reasoning policy even when LazyCodex rewrites its config.
   Install (requires [LazyCodex](https://github.com/code-yeongyu/lazycodex) in Codex):
   `node tools/lazycodex-model-policy/scripts/install.mjs --help` shows usage.
+- **[DictateFlow](./tools/dictateflow/)** — formats dictated notes into agent-ready Markdown
+  (bug report / ticket / agent prompt templates) with deterministic rules; optional local
+  whisper-compatible engine invocation, no cloud processing.
 - **[IndieErrors](./tools/indieerrors/)** — flat self-hosted error tracking: Sentry-SDK envelope
   ingestion (errors only), fingerprint grouping in local SQLite, no per-event meter, and
   agent-ready Markdown issue packets.
@@ -136,6 +139,7 @@ npx skills add WolfMarkTools/WolfMark-Lab -s docs-reality -y --full-depth
 | [spendledger](./skills/spendledger/SKILL.md) | checking actual agent spend across harnesses/projects, or before a long run |
 | [timeledger](./skills/timeledger/SKILL.md) | accounting for billable time including agent prompting/reviewing time |
 | [indieerrors](./skills/indieerrors/SKILL.md) | fixing a production error with an agent packet instead of a metered dashboard |
+| [dictateflow](./skills/dictateflow/SKILL.md) | turning dictated bug reports/tickets/prompts into structured agent-ready notes |
 
 ## Development
 
