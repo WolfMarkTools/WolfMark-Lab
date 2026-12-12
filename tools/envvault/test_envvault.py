@@ -71,6 +71,53 @@ class TestEnvVault(unittest.TestCase):
         view = structure_view(es)
         self.assertNotIn("hunter2pass", json.dumps(view))
 
+    def test_short_secret_bare_print_redacted(self):
+        # Regression: shared redaction skips values under six characters;
+        # a short vault secret printed bare must still never come back.
+        with tempfile.TemporaryDirectory() as d:
+            key = str(Path(d) / "key"); generate_keyfile(key)
+            v = Vault.from_env_text("SHORT_TOKEN=x9!\nLONG=ordinary-value\n", Path(key).read_bytes())
+            r = v.run_command([sys.executable, "-c", "import os,sys; sys.stdout.write(os.environ['SHORT_TOKEN'])"])
+            self.assertNotIn("x9!", r["stdout"])
+            self.assertIn("<redacted>", r["stdout"])
+
+    def test_secret_straddling_stderr_cut_redacted(self):
+        # Regression: stderr must be redacted in full before truncation,
+        # or a secret straddling the 2,000-char cut leaks its suffix.
+        with tempfile.TemporaryDirectory() as d:
+            key = str(Path(d) / "key"); generate_keyfile(key)
+            secret = "straddlesecretvalue"
+            v = Vault.from_env_text(f"MY_SECRET={secret}\n", Path(key).read_bytes())
+            # total stderr 2600 chars; secret spans indices 590..609, so the
+            # 2,000-char cut (index 600) lands inside it: truncating first
+            # would leak the suffix secret[10:] unredacted.
+            code = "import sys; sys.stderr.write('A'*590 + 'straddlesecretvalue' + 'B'*1991)"
+            r = v.run_command([sys.executable, "-c", "import os; " + code])
+            self.assertNotIn(secret, r["stderr"])
+            self.assertNotIn(secret[10:], r["stderr"])  # no leaked suffix fragment
+            self.assertLessEqual(len(r["stderr"]), 2000)
+
+    def test_documented_set_invocation_sets_named_key(self):
+        # Regression: positional key and --key shared one argparse dest,
+        # so the documented `set KEY VALUE` stored the keyfile path as
+        # the key name. Run the documented form (cwd defaults) verbatim.
+        import os
+        from envvault import main
+        with tempfile.TemporaryDirectory() as d:
+            old = os.getcwd()
+            try:
+                os.chdir(d)
+                Path(".env").write_text(SAMPLE)
+                self.assertEqual(main(["init", "--env", ".env"]), 0)
+                self.assertEqual(main(["set", "ROTATED_TOKEN", "rotated-value-456"]), 0)
+            finally:
+                os.chdir(old)
+            v = Vault.load(str(Path(d) / ".env.vault"), str(Path(d) / ".envvault.key"))
+            self.assertIn("ROTATED_TOKEN", v.keys())
+            self.assertNotIn(".envvault.key", v.keys())
+            r = v.run_command([sys.executable, "-c", "import os; print(os.environ['ROTATED_TOKEN'])"])
+            self.assertIn("<redacted>", r["stdout"])
+
     def test_set_then_structure(self):
         with tempfile.TemporaryDirectory() as d:
             key = str(Path(d) / "key"); generate_keyfile(key)
