@@ -20,6 +20,17 @@ node tools/lazycodex-model-policy/scripts/install.mjs
 The tool is a policy layer, not a replacement for [LazyCodex](https://github.com/code-yeongyu/lazycodex).
 LazyCodex must already be installed in Codex.
 
+### [Docs Reality](./tools/docs-reality/)
+
+Compare documented commands, files, flags, configuration keys, packages and
+workflows against repository reality, and propose minimal, evidence-backed
+corrections. JSON and Markdown reports support CI and human review; an
+[Agent Skill](./skills/docs-reality/SKILL.md) guides the fix-up.
+
+```bash
+node tools/docs-reality/scripts/docs-reality.mjs --format markdown
+```
+
 ## Skills
 
 Agent skills installable with [skills.sh](https://skills.sh).
@@ -63,6 +74,17 @@ Works with any coding agent.
 npx skills add WolfMarkTools/WolfMark-Lab -s respect-explicit-boundaries -y --full-depth
 ```
 
+### [Docs Reality](./skills/docs-reality/SKILL.md)
+
+Check user and developer documentation against the repository before trusting
+it, and fix drift with minimal, evidence-backed edits scoped to the affected
+line or section. Valid references are never rewritten; agent-instruction files
+stay with Rules Forge. Works with any coding agent.
+
+```bash
+npx skills add WolfMarkTools/WolfMark-Lab -s docs-reality -y --full-depth
+```
+
 ### [LazyCodex Model Policy](./tools/lazycodex-model-policy/skills/lazycodex-model-policy/SKILL.md)
 
 Install, inspect, customise, repair, or remove the LazyCodex model and
@@ -78,3 +100,22 @@ npx skills add WolfMarkTools/WolfMark-Lab -s lazycodex-model-policy -y --full-de
 ## License
 
 WolfMark Lab is released under the [MIT License](./LICENSE).
+
+## Tools in this repository
+
+- `tools/shared/` — Shared core primitives
+- `tools/semantic-verify/` — Semantic Verify
+- `tools/change-guardian/` — Change Guardian
+- `tools/safe-exec/` — Safe Exec
+- `tools/db-safechange/` — DB SafeChange
+- `tools/release-captain/` — Release Captain
+- `tools/repro-proof/` — ReproProof
+- `tools/reviewtrace/` — ReviewTrace
+- `tools/context-budget/` — Context Budget
+- `tools/ui-proof/` — UI Proof
+- `tools/contract-proof/` — Contract Proof
+- `tools/adr-governance/` — ADR Governance (Rules Forge extension)
+- `tools/cold-case/` — Cold Case
+- `tools/repomap/` — RepoMap (Rules Forge mode)
+- `tools/upgrade-pilot/` — Upgrade Pilot
+- `tools/docs-reality/` — Docs Reality (documentation drift checker)

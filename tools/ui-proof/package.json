@@ -1,0 +1,10 @@
+{
+  "name": "wolfmark-ui-proof-adapter",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Optional Playwright browser adapter for UI Proof (demo journey). Core evidence rules are dependency-free Python.",
+  "scripts": {
+    "demo:browser": "node adapters/browser_adapter.cjs && python3 adapters/run_ui_proof.py"
+  },
+  "devDependencies": { "playwright-core": "^1.57.0" }
+}
