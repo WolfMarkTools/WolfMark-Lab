@@ -76,6 +76,7 @@ def parse_codex_file(path):
             continue
         if o.get("type") == "turn_context":
             if payload.get("model"): cur_model = payload["model"]  # token_count snapshots carry no model
+            prev_last = None  # new turn: identical last-usage is new usage, not a repeat
             continue
         if o.get("type") == "token_usage_record":
             u = payload.get("usage")  # per-turn usage; thread totals would double-count

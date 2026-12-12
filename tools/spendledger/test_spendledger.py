@@ -102,6 +102,20 @@ class TestSpendLedger(unittest.TestCase):
             ev = parse_codex_file(f)
             self.assertEqual(sum(e["input"] for e in ev), 1000)
 
+    def test_identical_usage_in_consecutive_turns_counts_twice(self):
+        # Follow-up regression (P2): last-usage dedupe must not persist
+        # across turns — two turns with identical counts are two usages.
+        with tempfile.TemporaryDirectory() as d:
+            f = str(Path(d) / "x.jsonl")
+            snap = {"type": "event_msg", "timestamp": "2026-12-11T12:00:00Z",
+                    "payload": {"type": "token_count", "info": {"last_token_usage": {"input_tokens": 1000, "output_tokens": 10}}}}
+            rows = [{"type": "turn_context", "payload": {"model": "gpt-test-1"}}, snap,
+                    {"type": "turn_context", "payload": {"model": "gpt-test-1"}},
+                    {**snap, "timestamp": "2026-12-11T12:05:00Z"}]
+            Path(f).write_text("\n".join(json.dumps(r) for r in rows))
+            ev = parse_codex_file(f)
+            self.assertEqual(sum(e["input"] for e in ev), 2000)
+
     def test_turn_context_model_preserved_for_pricing(self):
         # Follow-up regression (P2): token_count snapshots carry no
         # model; the rollout's turn_context does, and pricing needs it.
