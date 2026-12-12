@@ -14,7 +14,7 @@ Report the last 30 days by project:
 python3 tools/spendledger/spendledger.py report --days 30
 ```
 
-Set a monthly budget and check alerts (exit code 1 when any project is over budget):
+Set a monthly budget and check alerts (exit code 1 when any project is over budget). Budgets are judged on the current calendar month, not the rolling `--days` report window:
 
 ```bash
 python3 tools/spendledger/spendledger.py budget alpha 50
@@ -39,7 +39,7 @@ python3 -m unittest discover -s tools/spendledger -v
 
 ## Version and licence
 
-Version 0.1.0 — see `CHANGELOG.md`. Licence: MIT (see the repository-root `LICENSE`).
+Version 0.1.1 — see `CHANGELOG.md`. Licence: MIT (see the repository-root `LICENSE`).
 
 ## Limits
 
