@@ -12,7 +12,7 @@ Deliberately small: no APM, traces, logs, or session replay. The HTTP
 server does not verify Sentry auth keys in v0.1 — run it on a trusted
 network or behind your own proxy (see Limits). Stdlib only.
 """
-import argparse, gzip, hashlib, json, re, sqlite3, threading, time, zlib
+import argparse, hashlib, json, re, sqlite3, threading, time, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path as _Path
 from urllib.parse import urlparse
@@ -20,21 +20,58 @@ from urllib.parse import urlparse
 MAX_BODY = 5 * 1024 * 1024
 MAX_DECOMPRESSED = 10 * 1024 * 1024
 
+def _bounded_decompress(make_obj, data, part):
+    """Streaming decompression that stops as soon as output exceeds
+    MAX_DECOMPRESSED, instead of allocating the full expansion first
+    (a 30 KB gzip bomb must not allocate tens of MB before rejection)."""
+    obj = make_obj(); out = bytearray()
+    try:
+        for i in range(0, len(data), 16384):
+            chunk = data[i:i + 16384]
+            while True:
+                piece = obj.decompress(chunk, MAX_DECOMPRESSED + 1 - len(out))
+                out += piece
+                if len(out) > MAX_DECOMPRESSED: raise ValueError("decompressed envelope too large")
+                chunk = obj.unconsumed_tail
+                if not chunk: break
+        while obj.unconsumed_tail:
+            out += obj.decompress(obj.unconsumed_tail, MAX_DECOMPRESSED + 1 - len(out))
+            if len(out) > MAX_DECOMPRESSED: raise ValueError("decompressed envelope too large")
+    except ValueError:
+        raise
+    except Exception as e:  # zlib.error, EOFError, BadGzipFile (OSError), ...
+        raise ValueError(f"bad {part} body: {e}") from e
+    if not obj.eof: raise ValueError(f"truncated {part} body")
+    return bytes(out)
+
 def decode_body(data, encoding=""):
     """Decode a request body per Content-Encoding (gzip/deflate via
     stdlib; br via the optional brotli package). Raises ValueError on
-    unsupported encodings or decompressed-bomb-sized output."""
+    unsupported encodings, malformed/truncated bodies, or output
+    beyond MAX_DECOMPRESSED (bounded streaming, never full allocation)."""
     enc = (encoding or "").lower().strip()
     if not enc or enc == "identity": return data
     for part in reversed([p.strip() for p in enc.split(",") if p.strip()]):
-        if part == "gzip": data = gzip.decompress(data)
-        elif part == "deflate": data = zlib.decompress(data)
+        if part == "gzip":
+            data = _bounded_decompress(lambda: zlib.decompressobj(31), data, part)
+        elif part == "deflate":
+            data = _bounded_decompress(lambda: zlib.decompressobj(), data, part)
         elif part == "br":
             try: import brotli
             except ImportError: raise ValueError("unsupported Content-Encoding: br (brotli module unavailable)")
-            data = brotli.decompress(data)
+            obj = brotli.Decompressor(); out = bytearray()
+            try:
+                for i in range(0, len(data), 16384):
+                    out += obj.process(data[i:i + 16384])
+                    if len(out) > MAX_DECOMPRESSED: raise ValueError("decompressed envelope too large")
+            except ValueError:
+                raise
+            except Exception as e:
+                raise ValueError(f"bad br body: {e}") from e
+            if hasattr(obj, "is_finished") and not obj.is_finished():
+                raise ValueError("truncated br body")
+            data = bytes(out)
         else: raise ValueError(f"unsupported Content-Encoding: {part}")
-        if len(data) > MAX_DECOMPRESSED: raise ValueError("decompressed envelope too large")
     return data
 
 def parse_envelope(data):

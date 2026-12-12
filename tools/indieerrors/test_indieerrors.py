@@ -90,6 +90,50 @@ class TestIndieErrors(unittest.TestCase):
             finally:
                 srv.shutdown(); srv.server_close(); st.close()
 
+    def test_gzip_bomb_rejected_413_and_server_survives(self):
+        # Follow-up regression (P1): decompression must be bounded
+        # streaming — reject as soon as output exceeds the cap instead
+        # of allocating the full expansion first.
+        import gzip, urllib.error
+        with tempfile.TemporaryDirectory() as d:
+            st = Store(str(Path(d) / "e.db"))
+            srv = make_server(st, "127.0.0.1", 0)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True); t.start()
+            try:
+                bomb = gzip.compress(b"A" * 30_000_000)
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/42/envelope/",
+                    data=bomb, method="POST",
+                    headers={"Content-Encoding": "gzip"})
+                with self.assertRaises(urllib.error.HTTPError) as cm:
+                    urllib.request.urlopen(req, timeout=15)
+                self.assertEqual(cm.exception.code, 413)
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=10) as r:
+                    self.assertEqual(r.status, 200)  # still alive after rejecting
+            finally:
+                srv.shutdown(); srv.server_close(); st.close()
+
+    def test_malformed_gzip_is_400_not_disconnect(self):
+        # Follow-up regression (P2): decompressor exceptions are not
+        # ValueError subclasses; they must become a clean 400 response.
+        import urllib.error
+        with tempfile.TemporaryDirectory() as d:
+            st = Store(str(Path(d) / "e.db"))
+            srv = make_server(st, "127.0.0.1", 0)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True); t.start()
+            try:
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/42/envelope/",
+                    data=b"this is not gzip at all", method="POST",
+                    headers={"Content-Encoding": "gzip"})
+                with self.assertRaises(urllib.error.HTTPError) as cm:
+                    urllib.request.urlopen(req, timeout=10)
+                self.assertEqual(cm.exception.code, 400)
+            finally:
+                srv.shutdown(); srv.server_close(); st.close()
+
     def test_logentry_only_event(self):
         # Regression (P1): exception-less logentry events crashed
         # fingerprinting/title (KeyError/AttributeError paths).
