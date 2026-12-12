@@ -71,6 +71,8 @@ how to clone this repository and put the tool on `PYTHONPATH`.
   on an explicit model/reasoning policy even when LazyCodex rewrites its config.
   Install (requires [LazyCodex](https://github.com/code-yeongyu/lazycodex) in Codex):
   `node tools/lazycodex-model-policy/scripts/install.mjs --help` shows usage.
+- **[EnvVault](./tools/envvault/)** — secret-blind .env access for agents: structure-only
+  view, sealed values, inject-without-printing command runner with redaction and access log.
 - **[shared](./tools/shared/)** — shared primitives (redaction, fingerprints, approval
   tokens) used by safe-exec, db-safechange and repro-proof. Library only; no skill.
 
@@ -110,6 +112,7 @@ npx skills add WolfMarkTools/WolfMark-Lab -s docs-reality -y --full-depth
 | [evidence-before-completion](./skills/evidence-before-completion/SKILL.md) | before claiming work is complete, fixed, passing, or ready to ship |
 | [respect-explicit-boundaries](./skills/respect-explicit-boundaries/SKILL.md) | before crossing any explicit user boundary or approval line |
 | [lazycodex-model-policy](./tools/lazycodex-model-policy/skills/lazycodex-model-policy/SKILL.md) | installing/inspecting the LazyCodex model policy (Codex only) |
+| [envvault](./skills/envvault/SKILL.md) | running/testing an app whose .env secrets must stay out of agent context |
 
 ## Development
 
