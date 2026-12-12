@@ -100,3 +100,22 @@ npx skills add WolfMarkTools/WolfMark-Lab -s lazycodex-model-policy -y --full-de
 ## License
 
 WolfMark Lab is released under the [MIT License](./LICENSE).
+
+## Tools in this repository
+
+- `tools/shared/` — Shared core primitives
+- `tools/semantic-verify/` — Semantic Verify
+- `tools/change-guardian/` — Change Guardian
+- `tools/safe-exec/` — Safe Exec
+- `tools/db-safechange/` — DB SafeChange
+- `tools/release-captain/` — Release Captain
+- `tools/repro-proof/` — ReproProof
+- `tools/reviewtrace/` — ReviewTrace
+- `tools/context-budget/` — Context Budget
+- `tools/ui-proof/` — UI Proof
+- `tools/contract-proof/` — Contract Proof
+- `tools/adr-governance/` — ADR Governance (Rules Forge extension)
+- `tools/cold-case/` — Cold Case
+- `tools/repomap/` — RepoMap (Rules Forge mode)
+- `tools/upgrade-pilot/` — Upgrade Pilot
+- `tools/docs-reality/` — Docs Reality (documentation drift checker)
