@@ -83,7 +83,12 @@ node tools/docs-reality/scripts/docs-reality.mjs --root tools/docs-reality/tests
 ## Skills
 
 Install any row with `npx skills add WolfMarkTools/WolfMark-Lab -s <name> -y --full-depth`
-(all rows also install together with the `--all` command above).
+(all rows also install together with the `--all` command above). For example,
+Docs Reality installs with:
+
+```bash
+npx skills add WolfMarkTools/WolfMark-Lab -s docs-reality -y --full-depth
+```
 
 | Skill | Use it when |
 |---|---|
