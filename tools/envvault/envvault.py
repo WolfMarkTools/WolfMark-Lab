@@ -133,7 +133,14 @@ class Vault:
     def structure(self):
         return structure_view([{"key": k, "value": v, "kind": classify_value(k, v)} for k, v in sorted(self._values.items())])
     def set(self, key, value): self._values[key] = value
-    def redact(self, text): return _shared_redact(text or "", self._values)
+    def redact(self, text):
+        out = _shared_redact(text or "", self._values)
+        # Shared redaction skips values under six characters; vault secrets
+        # get no such exemption — literal-replace every nonempty value,
+        # longest first so overlapping values cannot leave fragments.
+        for v in sorted((str(x) for x in self._values.values() if x), key=len, reverse=True):
+            out = out.replace(v, "<redacted>")
+        return out
 
     def run_command(self, argv, log_path=None, extra_env=None):
         """Run argv with values injected (never printed by EnvVault).
@@ -144,14 +151,16 @@ class Vault:
                   "argv": [self.redact(str(a)) for a in argv],
                   "keys_injected": self.keys(), "exit_code": p.returncode}
         if log_path: _Path(log_path).open("a").write(json.dumps(record) + "\n")
-        return {**record, "stdout": self.redact(p.stdout), "stderr": self.redact(p.stderr[-2000:])}
+        # Redact the full stderr first, then truncate: truncating first
+        # would leave a secret suffix straddling the cut unredacted.
+        return {**record, "stdout": self.redact(p.stdout), "stderr": self.redact(p.stderr)[-2000:]}
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="envvault", description="Secret-blind .env access for agents.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p_init = sub.add_parser("init"); p_init.add_argument("--env", default=".env"); p_init.add_argument("--out", default=".env.vault"); p_init.add_argument("--key", default=".envvault.key")
     p_st = sub.add_parser("structure"); p_st.add_argument("--sealed", default=".env.vault"); p_st.add_argument("--key", default=".envvault.key")
-    p_set = sub.add_parser("set"); p_set.add_argument("key"); p_set.add_argument("value"); p_set.add_argument("--sealed", default=".env.vault"); p_set.add_argument("--key", default=".envvault.key")
+    p_set = sub.add_parser("set"); p_set.add_argument("key"); p_set.add_argument("value"); p_set.add_argument("--sealed", default=".env.vault"); p_set.add_argument("--key", dest="keyfile", default=".envvault.key")
     p_run = sub.add_parser("run"); p_run.add_argument("--sealed", default=".env.vault"); p_run.add_argument("--key", default=".envvault.key"); p_run.add_argument("--log", default=".envvault.log"); p_run.add_argument("argv", nargs=argparse.REMAINDER)
     args = ap.parse_args(argv)
     if args.cmd == "init":
@@ -159,7 +168,7 @@ def main(argv=None):
         v = Vault.from_env_text(_Path(args.env).read_text(), _Path(args.key).read_bytes())
         v.save(args.out)
         print(json.dumps({"sealed": args.out, "keys": v.keys(), "structure": v.structure()}, indent=1)); return 0
-    v = Vault.load(args.sealed, args.key)
+    v = Vault.load(args.sealed, args.keyfile if args.cmd == "set" else args.key)
     if args.cmd == "structure": print(json.dumps(v.structure(), indent=1)); return 0
     if args.cmd == "set": v.set(args.key, args.value); v.save(args.sealed); print(json.dumps({"set": args.key})); return 0
     if args.cmd == "run":
