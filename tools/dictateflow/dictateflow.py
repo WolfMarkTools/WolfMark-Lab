@@ -17,7 +17,8 @@ is run locally and its stdout stdout treated as the transcript;
 without one, DictateFlow formats transcript text you supply.
 Stdlib only.
 """
-import argparse, re, shutil, subprocess, sys
+import argparse, re, shlex, shutil, subprocess, sys
+from pathlib import Path
 
 _FILLER_START = re.compile(r"^(um+|uh+|er+|like|you know|well|so|okay so|right)[,\s]+", re.I)
 _STEP_MARK = re.compile(r"^(first|then|next|after that|finally|also|step\s*\d+)\b[,\s]*", re.I)
@@ -84,8 +85,10 @@ def format_bug(text):
         lines.append("1. (Not described — confirm with the reporter.)")
     expected = _by_kind(items, "expected")
     actual = _by_kind(items, "actual")
-    lines += ["", "## Expected behaviour", "", expected[0] if expected else "(Not stated.)", "",
-              "## Actual behaviour", "", actual[0] if actual else "(Not stated.)"]
+    lines += ["", "## Expected behaviour", ""]
+    lines += [f"- {t}" for t in expected] or ["(Not stated.)"]
+    lines += ["", "## Actual behaviour", ""]
+    lines += [f"- {t}" for t in actual] or ["(Not stated.)"]
     rest = [t for k, t in ((i["kind"], i["text"]) for i in items) if k == "detail" and t not in steps]
     if rest:
         lines += ["", "## Notes", ""] + [f"- {t}" for t in rest]
@@ -95,10 +98,14 @@ def format_bug(text):
 def format_ticket(text):
     items = analyse(text)
     summary = (_by_kind(items, "summary") or ["Untitled ticket"])[0].rstrip(".")
+    steps = _by_kind(items, "step")
     context = _by_kind(items, "detail") + _by_kind(items, "actual")
-    checks = _by_kind(items, "expected") or _by_kind(items, "step")
+    expected = _by_kind(items, "expected")
+    checks = expected or steps
     lines = [f"# Ticket: {summary}", "", "## Context", ""]
-    lines += [f"- {t}" for t in context] or ["- (No context dictated.)"]
+    if steps:  # keep dictated flow visible even when expectations exist
+        lines += [f"{i}. {s}" for i, s in enumerate(steps, 1)] + [""]
+    lines += [f"- {t}" for t in context] or (["- (No further context dictated.)"] if steps else ["- (No context dictated.)"])
     lines += ["", "## Acceptance criteria", ""]
     lines += [f"- [ ] {t}" for t in checks] or ["- [ ] Confirm acceptance criteria with the reporter."]
     lines.append("")
@@ -129,12 +136,19 @@ def transcribe(engine_cmd, audio_path):
     engine_cmd is a shell-style prefix ending before the audio path is
     appended, e.g. 'whisper-cli -m model.bin -f'. Raises RuntimeError
     with a clear message when the binary is unavailable."""
-    parts = engine_cmd.split()
+    parts = shlex.split(engine_cmd)  # quoted paths with spaces stay intact
     if not parts: raise ValueError("empty engine command")
-    if shutil.which(parts[0]) is None and "/" not in parts[0]:
+    if "/" in parts[0]:
+        if not Path(parts[0]).exists():
+            raise RuntimeError(f"transcription engine binary not found: {parts[0]} "
+                               "(install a whisper-compatible engine or format transcript text instead)")
+    elif shutil.which(parts[0]) is None:
         raise RuntimeError(f"transcription engine binary not found on PATH: {parts[0]} "
                            "(install a whisper-compatible engine or format transcript text instead)")
-    p = subprocess.run(parts + [str(audio_path)], capture_output=True, text=True, timeout=600)
+    try:
+        p = subprocess.run(parts + [str(audio_path)], capture_output=True, text=True, timeout=600)
+    except FileNotFoundError as e:
+        raise RuntimeError(f"transcription engine binary not found: {parts[0]} ({e})") from e
     if p.returncode != 0:
         raise RuntimeError(f"transcription engine failed (exit {p.returncode}): {p.stderr[-300:]}")
     return p.stdout
