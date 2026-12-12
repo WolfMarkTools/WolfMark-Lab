@@ -12,12 +12,30 @@ Deliberately small: no APM, traces, logs, or session replay. The HTTP
 server does not verify Sentry auth keys in v0.1 — run it on a trusted
 network or behind your own proxy (see Limits). Stdlib only.
 """
-import argparse, hashlib, json, re, sqlite3, threading, time
+import argparse, gzip, hashlib, json, re, sqlite3, threading, time, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path as _Path
 from urllib.parse import urlparse
 
 MAX_BODY = 5 * 1024 * 1024
+MAX_DECOMPRESSED = 10 * 1024 * 1024
+
+def decode_body(data, encoding=""):
+    """Decode a request body per Content-Encoding (gzip/deflate via
+    stdlib; br via the optional brotli package). Raises ValueError on
+    unsupported encodings or decompressed-bomb-sized output."""
+    enc = (encoding or "").lower().strip()
+    if not enc or enc == "identity": return data
+    for part in reversed([p.strip() for p in enc.split(",") if p.strip()]):
+        if part == "gzip": data = gzip.decompress(data)
+        elif part == "deflate": data = zlib.decompress(data)
+        elif part == "br":
+            try: import brotli
+            except ImportError: raise ValueError("unsupported Content-Encoding: br (brotli module unavailable)")
+            data = brotli.decompress(data)
+        else: raise ValueError(f"unsupported Content-Encoding: {part}")
+        if len(data) > MAX_DECOMPRESSED: raise ValueError("decompressed envelope too large")
+    return data
 
 def parse_envelope(data):
     """Parse envelope bytes → (headers dict, [event dicts], skipped_items).
@@ -35,10 +53,17 @@ def parse_envelope(data):
         try: item_head = json.loads(data[pos:nl].decode("utf-8", "replace"))
         except Exception: break
         pos = nl + 1
-        length = int(item_head.get("length", 0) or 0)
-        payload = data[pos:pos + length]
-        pos += length
-        if data[pos:pos + 1] == b"\n": pos += 1
+        if item_head.get("length") is None:
+            # Length omitted: payload is the next newline-delimited line.
+            end = data.find(b"\n", pos)
+            if end == -1: payload, pos = data[pos:], len(data)
+            else: payload, pos = data[pos:end], end + 1
+            length = len(payload)
+        else:
+            length = int(item_head.get("length") or 0)
+            payload = data[pos:pos + length]
+            pos += length
+            if data[pos:pos + 1] == b"\n": pos += 1
         if item_head.get("type") == "event":
             try: events.append(json.loads(payload.decode("utf-8", "replace")))
             except Exception: skipped += 1
@@ -49,17 +74,27 @@ def parse_envelope(data):
 def _norm_value(v):
     return re.sub(r"\d+", "#", str(v or ""))[:200]
 
-def fingerprint(event):
+def _event_text(event):
+    """Human text for events without exceptions: logentry-only events
+    (e.g. from logging integrations) carry formatted/message there."""
+    log = event.get("logentry") or {}
+    if isinstance(log, dict):
+        text = log.get("formatted") or log.get("message") or ""
+        if text: return str(text)
+    msg = event.get("message") or {}
+    return str(msg.get("formatted") if isinstance(msg, dict) else msg)
+
+def fingerprint(event, project_id=""):
+    """Stable issue identity, scoped to the ingestion project so the
+    same event sent to two projects never merges into one issue."""
     excs = ((event.get("exception") or {}).get("values") or [])
     if excs:
         last = excs[-1]
         frames = ((last.get("stacktrace") or {}).get("frames") or [])
         top = frames[-1] if frames else {}
-        key = f"{last.get('type','')}|{_norm_value(last.get('value'))}|{top.get('filename','')}|{top.get('function','')}|{(top.get('lineno') or top.get('lineNo') or '')}"
+        key = f"{project_id}|{last.get('type','')}|{_norm_value(last.get('value'))}|{top.get('filename','')}|{top.get('function','')}|{(top.get('lineno') or top.get('lineNo') or '')}"
     else:
-        msg = event.get("message") or {}
-        text = msg.get("formatted") if isinstance(msg, dict) else str(msg)
-        key = f"message|{_norm_value(text)}"
+        key = f"{project_id}|message|{_norm_value(_event_text(event))}"
     return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 def issue_title(event):
@@ -67,8 +102,7 @@ def issue_title(event):
     if excs:
         last = excs[-1]
         return f"{last.get('type', 'Error')}: {str(last.get('value', ''))[:160]}"
-    msg = event.get("message") or {}
-    return (msg.get("formatted") if isinstance(msg, dict) else str(msg))[:160] or "Unknown error"
+    return _event_text(event)[:160] or "Unknown error"
 
 class Store:
     def __init__(self, db_path):
@@ -87,7 +121,7 @@ class Store:
         self._lock = threading.Lock()
     def close(self): self.con.close()
     def ingest(self, event, project_id=""):
-        fp = fingerprint(event); ts = event.get("timestamp") or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        fp = fingerprint(event, str(project_id)); ts = event.get("timestamp") or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         with self._lock:
             cur = self.con.execute("SELECT count FROM issues WHERE fingerprint=?", (fp,))
             row = cur.fetchone()
@@ -167,6 +201,11 @@ def make_server(store, host="127.0.0.1", port=9000):
             length = int(self.headers.get("Content-Length", 0) or 0)
             if length > MAX_BODY: return self._reply(413, {"error": "envelope too large"})
             body = self.rfile.read(length) if length else b""
+            try:
+                body = decode_body(body, self.headers.get("Content-Encoding", ""))
+            except ValueError as e:
+                code = 413 if "too large" in str(e) else 400
+                return self._reply(code, {"error": str(e)})
             try:
                 _headers, events, _skipped = parse_envelope(body)
             except Exception as e:

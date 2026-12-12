@@ -70,6 +70,65 @@ class TestIndieErrors(unittest.TestCase):
             finally:
                 srv.shutdown(); srv.server_close(); st.close()
 
+    def test_gzip_encoded_envelope_ingested(self):
+        # Regression (P1): SDKs may send Content-Encoding: gzip; the
+        # handler must decode before parsing or every such event 400s.
+        import gzip
+        with tempfile.TemporaryDirectory() as d:
+            st = Store(str(Path(d) / "e.db"))
+            srv = make_server(st, "127.0.0.1", 0)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True); t.start()
+            try:
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/42/envelope/",
+                    data=gzip.compress(FIXTURE.read_bytes()), method="POST",
+                    headers={"Content-Type": "application/x-sentry-envelope", "Content-Encoding": "gzip"})
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    self.assertEqual(r.status, 200)
+                self.assertEqual(len(st.list_issues()), 1)
+            finally:
+                srv.shutdown(); srv.server_close(); st.close()
+
+    def test_logentry_only_event(self):
+        # Regression (P1): exception-less logentry events crashed
+        # fingerprinting/title (KeyError/AttributeError paths).
+        with tempfile.TemporaryDirectory() as d:
+            st = Store(str(Path(d) / "e.db"))
+            ev = {"level": "error", "logentry": {"formatted": "disk full on /var"}}
+            fp = st.ingest(ev, project_id="42")
+            issue = st.issue(fp)
+            self.assertIn("disk full", issue["title"])
+            packet = agent_packet(st, fp)
+            self.assertIn("disk full", packet)
+            st.close()
+
+    def test_envelope_item_without_length(self):
+        # Regression (P2): length-less items were read as zero-length
+        # and dropped/skipped.
+        ev = {"event_id": "abc", "level": "error", "message": {"formatted": "no length here"}}
+        data = (json.dumps({"event_id": "abc"}) + "\n"
+                + json.dumps({"type": "event", "content_type": "application/json"}) + "\n"
+                + json.dumps(ev) + "\n").encode()
+        _h, events, skipped = parse_envelope(data)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["message"]["formatted"], "no length here")
+
+    def test_project_scoped_identity(self):
+        # Regression (P2): identical events from two projects merged
+        # into one issue, hiding counts and mixing packets.
+        _h, events, _s = parse_envelope(FIXTURE.read_bytes())
+        with tempfile.TemporaryDirectory() as d:
+            st = Store(str(Path(d) / "e.db"))
+            fp42 = st.ingest(events[0], project_id="42")
+            fp99 = st.ingest(events[0], project_id="99")
+            self.assertNotEqual(fp42, fp99)
+            self.assertEqual(len(st.list_issues()), 2)
+            # same project still groups
+            self.assertEqual(st.ingest(events[0], project_id="42"), fp42)
+            self.assertEqual(st.issue(fp42)["count"], 2)
+            st.close()
+
     def test_bad_envelope_rejected_by_parser(self):
         with self.assertRaises(Exception):
             parse_envelope(b"not json at all")

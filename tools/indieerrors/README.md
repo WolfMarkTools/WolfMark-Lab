@@ -6,7 +6,7 @@ Point an existing Sentry SDK at it by using a DSN whose host is your IndieErrors
 
 ## Install
 
-No install step: Python 3.10+ standard library only, from a WolfMark-Lab checkout.
+No install step: Python 3.10+ standard library only, from a WolfMark-Lab checkout. (Brotli-encoded envelopes additionally need the optional `brotli` package; gzip/deflate are stdlib.)
 
 ## Usage
 
@@ -42,7 +42,7 @@ python3 -m unittest discover -s tools/indieerrors -v
 
 ## Version and licence
 
-Version 0.1.0 — see `CHANGELOG.md`. Licence: MIT (see the repository-root `LICENSE`).
+Version 0.1.1 — see `CHANGELOG.md`. Licence: MIT (see the repository-root `LICENSE`).
 
 ## Limits
 
