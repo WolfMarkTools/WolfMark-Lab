@@ -23,25 +23,31 @@ MAX_DECOMPRESSED = 10 * 1024 * 1024
 def _bounded_decompress(make_obj, data, part):
     """Streaming decompression that stops as soon as output exceeds
     MAX_DECOMPRESSED, instead of allocating the full expansion first
-    (a 30 KB gzip bomb must not allocate tens of MB before rejection)."""
-    obj = make_obj(); out = bytearray()
-    try:
-        for i in range(0, len(data), 16384):
-            chunk = data[i:i + 16384]
-            while True:
-                piece = obj.decompress(chunk, MAX_DECOMPRESSED + 1 - len(out))
-                out += piece
+    (a 30 KB gzip bomb must not allocate tens of MB before rejection).
+    Gzip inputs may contain concatenated members: decode every member,
+    enforcing the cap across the combined output."""
+    out = bytearray(); rest = data
+    while True:
+        obj = make_obj()
+        try:
+            for i in range(0, len(rest), 16384):
+                chunk = rest[i:i + 16384]
+                while True:
+                    piece = obj.decompress(chunk, MAX_DECOMPRESSED + 1 - len(out))
+                    out += piece
+                    if len(out) > MAX_DECOMPRESSED: raise ValueError("decompressed envelope too large")
+                    chunk = obj.unconsumed_tail
+                    if not chunk: break
+            while obj.unconsumed_tail:
+                out += obj.decompress(obj.unconsumed_tail, MAX_DECOMPRESSED + 1 - len(out))
                 if len(out) > MAX_DECOMPRESSED: raise ValueError("decompressed envelope too large")
-                chunk = obj.unconsumed_tail
-                if not chunk: break
-        while obj.unconsumed_tail:
-            out += obj.decompress(obj.unconsumed_tail, MAX_DECOMPRESSED + 1 - len(out))
-            if len(out) > MAX_DECOMPRESSED: raise ValueError("decompressed envelope too large")
-    except ValueError:
-        raise
-    except Exception as e:  # zlib.error, EOFError, BadGzipFile (OSError), ...
-        raise ValueError(f"bad {part} body: {e}") from e
-    if not obj.eof: raise ValueError(f"truncated {part} body")
+        except ValueError:
+            raise
+        except Exception as e:  # zlib.error, EOFError, BadGzipFile (OSError), ...
+            raise ValueError(f"bad {part} body: {e}") from e
+        if not obj.eof: raise ValueError(f"truncated {part} body")
+        rest = obj.unused_data
+        if part != "gzip" or not rest: break
     return bytes(out)
 
 def decode_body(data, encoding=""):

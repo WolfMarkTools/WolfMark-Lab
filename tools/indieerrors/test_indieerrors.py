@@ -90,6 +90,29 @@ class TestIndieErrors(unittest.TestCase):
             finally:
                 srv.shutdown(); srv.server_close(); st.close()
 
+    def test_multi_member_gzip_fully_decoded(self):
+        # Follow-up regression (P2): concatenated gzip members after the
+        # first were silently dropped, losing the event payload.
+        import gzip
+        with tempfile.TemporaryDirectory() as d:
+            st = Store(str(Path(d) / "e.db"))
+            srv = make_server(st, "127.0.0.1", 0)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True); t.start()
+            try:
+                raw = FIXTURE.read_bytes(); cut = len(raw) // 2
+                body = gzip.compress(raw[:cut]) + gzip.compress(raw[cut:])
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/42/envelope/",
+                    data=body, method="POST",
+                    headers={"Content-Encoding": "gzip"})
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    self.assertEqual(r.status, 200)
+                    self.assertTrue(json.loads(r.read())["id"])  # event id, not empty
+                self.assertEqual(len(st.list_issues()), 1)
+            finally:
+                srv.shutdown(); srv.server_close(); st.close()
+
     def test_gzip_bomb_rejected_413_and_server_survives(self):
         # Follow-up regression (P1): decompression must be bounded
         # streaming — reject as soon as output exceeds the cap instead
