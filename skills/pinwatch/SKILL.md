@@ -37,7 +37,7 @@ print(drift)  # item -> plain-language changes; empty list = unchanged
 Expected: a clean check prints `{"ok": true, "drift": {}}` and exits 0. If the skill gained a script that talks to a new host, check exits 1 and reports lines such as `added script: evil.sh`, `added network host: newhost.example`, `modified file: SKILL.md`. Re-pin only after reading them:
 
 ```bash
-python3 ~/wolfmark-lab/tools/pinwatch/pinwatch.py accept skill:my-skill ~/.agents/skills/my-skill --note "reviewed"
+python3 ~/wolfmark-lab/tools/pinwatch/pinwatch.py accept skill:my-skill@1a2b3c4d ~/.agents/skills/my-skill --note "reviewed"  # full item ID from pin/check output; accept re-pins only that item
 ```
 
 ## Limits

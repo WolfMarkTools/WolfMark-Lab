@@ -20,10 +20,10 @@ Later (for example at agent start, or in a shell profile), check for drift. Exit
 python3 tools/pinwatch/pinwatch.py check ~/.agents/skills/my-skill ~/.config/myapp/mcp.json --lock pinwatch.lock.json
 ```
 
-After reading the reported changes and deciding they are intended, re-pin one item:
+After reading the reported changes and deciding they are intended, re-pin one item (use the full item ID printed by `pin`/`check`, which is namespaced by source path, e.g. `skill:my-skill@1a2b3c4d`). `accept` updates only that item — other pins in the same file stay untouched:
 
 ```bash
-python3 tools/pinwatch/pinwatch.py accept skill:my-skill ~/.agents/skills/my-skill --note "reviewed 2026-12-12"
+python3 tools/pinwatch/pinwatch.py accept skill:my-skill@1a2b3c4d ~/.agents/skills/my-skill --note "reviewed 2026-12-12"
 ```
 
 As a library:
@@ -42,7 +42,7 @@ python3 -m unittest discover -s tools/pinwatch -v
 
 ## Version and licence
 
-Version 0.1.0 — see `CHANGELOG.md`. Licence: MIT (see the repository-root `LICENSE`).
+Version 0.1.1 — see `CHANGELOG.md`. Licence: MIT (see the repository-root `LICENSE`).
 
 ## Limits
 
