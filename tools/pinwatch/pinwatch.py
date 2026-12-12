@@ -50,7 +50,7 @@ def scan_skill_dir(path):
                 if g: env_refs.add(g)
         for name, pat in _EXEC_PATTERNS.items():
             if pat.search(text): patterns.add(name)
-    return {"type": "skill", "path": str(root), "source": str(root), "file_count": len(files), "files": files,
+    return {"type": "skill", "path": str(root), "source": str(root.resolve()), "file_count": len(files), "files": files,
             "capabilities": {"scripts": sorted(scripts), "network_hosts": sorted(urls),
                              "env_refs": sorted(env_refs), "exec_patterns": sorted(patterns)}}
 
@@ -65,7 +65,7 @@ def scan_mcp_entry(name, spec, source=""):
     env = spec.get("env") or {}
     url = spec.get("url") or ""
     host = (_URL_RE.search(url).group(1) if _URL_RE.search(url) else None)
-    return {"type": "mcp", "name": name, "source": str(source), "command": spec.get("command", ""),
+    return {"type": "mcp", "name": name, "source": str(_Path(source).resolve()) if source else "", "command": spec.get("command", ""),
             "args": [str(a) for a in spec.get("args") or []],
             "url_host": host, "env_keys": sorted(env.keys()) if isinstance(env, dict) else [],
             "capabilities": {"scripts": [], "network_hosts": [host] if host else [],
@@ -167,12 +167,24 @@ def accept(item_id, path, lock_path, note=""):
     save_lock(lock_path, lock)
     return item_id
 
+def accept_removal(item_id, lock_path):
+    """Acknowledge an intentional removal: delete its stale pin only.
+    `accept` cannot do this (the item no longer exists to re-pin), and
+    `pin` only adds/overwrites — without this, removed-server drift
+    could never be cleared."""
+    lock = load_lock(lock_path)
+    if item_id not in lock["items"]: raise KeyError(f"{item_id} not found in lockfile")
+    del lock["items"][item_id]
+    save_lock(lock_path, lock)
+    return item_id
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="pinwatch", description="Pin installed skills/MCP servers and detect silent capability drift.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("pin", "check"):
         p = sub.add_parser(name); p.add_argument("paths", nargs="+"); p.add_argument("--lock", default="pinwatch.lock.json")
     p = sub.add_parser("accept"); p.add_argument("item_id"); p.add_argument("path"); p.add_argument("--lock", default="pinwatch.lock.json"); p.add_argument("--note", default="")
+    p_ar = sub.add_parser("accept-removal"); p_ar.add_argument("item_id"); p_ar.add_argument("--lock", default="pinwatch.lock.json")
     args = ap.parse_args(argv)
     if args.cmd == "pin":
         print(json.dumps({"pinned": pin(args.paths, args.lock)})); return 0
@@ -183,6 +195,8 @@ def main(argv=None):
         return 0 if not drift else 1
     if args.cmd == "accept":
         print(json.dumps({"accepted": accept(args.item_id, args.path, args.lock, args.note)})); return 0
+    if args.cmd == "accept-removal":
+        print(json.dumps({"removal_accepted": accept_removal(args.item_id, args.lock)})); return 0
     return 0
 
 if __name__ == "__main__": raise SystemExit(main())

@@ -26,6 +26,12 @@ After reading the reported changes and deciding they are intended, re-pin one it
 python3 tools/pinwatch/pinwatch.py accept skill:my-skill@1a2b3c4d ~/.agents/skills/my-skill --note "reviewed 2026-12-12"
 ```
 
+If a pinned server was intentionally removed, acknowledge the removal itself (deletes only that stale pin):
+
+```bash
+python3 tools/pinwatch/pinwatch.py accept-removal mcp:old-server@1a2b3c4d
+```
+
 As a library:
 
 ```python

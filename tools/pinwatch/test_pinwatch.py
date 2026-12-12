@@ -1,7 +1,7 @@
 import json, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-from pinwatch import accept, check, diff_manifests, pin, scan_skill_dir, scan_target
+from pinwatch import accept, accept_removal, check, diff_manifests, pin, scan_skill_dir, scan_target
 
 def sid(path):
     return next(iter(scan_target(path)))
@@ -122,6 +122,44 @@ class TestPinWatch(unittest.TestCase):
                 self.assertEqual(res[i], ["removed since pin"])
             # unrelated unchecked pin (the skill) is not flagged
             self.assertNotIn(sid(sk), res)
+
+    def test_relative_pin_removal_seen_from_absolute_check(self):
+        # Follow-up regression: pinning by relative path stored that
+        # spelling, so removal detection missed the server when the
+        # same config was later checked by absolute path.
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Path(d) / "mcp.json"
+            cfg.write_text(json.dumps({"mcpServers": {"gone": {"command": "run-g"}}}))
+            lock = str(Path(d) / "lock.json")
+            old = os.getcwd()
+            try:
+                os.chdir(d)
+                pin(["mcp.json"], lock)
+                gid = sid("mcp.json")
+                cfg.write_text(json.dumps({"mcpServers": {}}))
+            finally:
+                os.chdir(old)
+            res = check([str(cfg)], lock)
+            self.assertEqual(res[gid], ["removed since pin"])
+
+    def test_accept_removal_clears_only_that_pin(self):
+        # Follow-up regression: an intentional removal produced drift
+        # that neither accept (item gone) nor pin (add-only) could clear.
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Path(d) / "mcp.json"
+            cfg.write_text(json.dumps({"mcpServers": {"a": {"command": "run-a"}, "b": {"command": "run-b"}}}))
+            lock = str(Path(d) / "lock.json")
+            pin([str(cfg)], lock)
+            ids = {k.split(":")[1].split("@")[0]: k for k in scan_target(str(cfg))}
+            cfg.write_text(json.dumps({"mcpServers": {"a": {"command": "run-a"}}}))
+            self.assertEqual(check([str(cfg)], lock)[ids["b"]], ["removed since pin"])
+            accept_removal(ids["b"], lock)
+            res = check([str(cfg)], lock)
+            self.assertNotIn(ids["b"], res)
+            self.assertEqual(res[ids["a"]], [])
+            with self.assertRaises(KeyError):
+                accept_removal("mcp:nope@00000000", lock)
 
     def test_diff_manifests_direct(self):
         old = {"type": "skill", "files": {}, "capabilities": {"scripts": [], "network_hosts": [], "env_refs": [], "exec_patterns": []}}
