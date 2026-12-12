@@ -113,6 +113,19 @@ class TestIndieErrors(unittest.TestCase):
             finally:
                 srv.shutdown(); srv.server_close(); st.close()
 
+    def test_many_member_gzip_decodes_linearly(self):
+        # Follow-up regression (P2): feeding past member-end made
+        # decoding quadratic in the number of concatenated members.
+        import gzip, time
+        from indieerrors import decode_body
+        payload = FIXTURE.read_bytes()
+        body = gzip.compress(b"") * 2000 + gzip.compress(payload)
+        start = time.time()
+        out = decode_body(body, "gzip")
+        elapsed = time.time() - start
+        self.assertEqual(out, payload)
+        self.assertLess(elapsed, 5)
+
     def test_gzip_bomb_rejected_413_and_server_survives(self):
         # Follow-up regression (P1): decompression must be bounded
         # streaming — reject as soon as output exceeds the cap instead
