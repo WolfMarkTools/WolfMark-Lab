@@ -1,121 +1,121 @@
 # WolfMark Labs
 
-Small, practical tools for making AI-assisted work more controllable.
+Small, practical tools for making AI-assisted work more controllable: verified
+changes, guarded execution, evidence-backed reviews and releases, and honest
+context for coding agents. Most tools are dependency-free Python (or Node)
+modules with test suites, and most ship an installable
+[skills.sh](https://skills.sh) skill so an agent can use them by name.
 
-## Tools
+> WolfMarkDown has moved to its dedicated repository:
+> [WolfMarkTools/WolfMarkDown](https://github.com/WolfMarkTools/WolfMarkDown).
 
-### WolfMarkDown
+## Install
 
-WolfMarkDown has moved to its dedicated repository: [WolfMarkTools/WolfMarkDown](https://github.com/WolfMarkTools/WolfMarkDown).
-
-### [LazyCodex Model Policy](./tools/lazycodex-model-policy/)
-
-Keep LazyCodex subagents on an explicit model and reasoning policy, even when LazyCodex updates
-rewrite its agent configuration.
-
-```bash
-node tools/lazycodex-model-policy/scripts/install.mjs
-```
-
-The tool is a policy layer, not a replacement for [LazyCodex](https://github.com/code-yeongyu/lazycodex).
-LazyCodex must already be installed in Codex.
-
-### [Docs Reality](./tools/docs-reality/)
-
-Compare documented commands, files, flags, configuration keys, packages and
-workflows against repository reality, and propose minimal, evidence-backed
-corrections. JSON and Markdown reports support CI and human review; an
-[Agent Skill](./skills/docs-reality/SKILL.md) guides the fix-up.
-
-```bash
-node tools/docs-reality/scripts/docs-reality.mjs --format markdown
-```
-
-## Skills
-
-Agent skills installable with [skills.sh](https://skills.sh).
-
-List the available skills without installing:
+List every skill available in this repository without installing anything:
 
 ```bash
 npx skills add WolfMarkTools/WolfMark-Lab -l -y --full-depth
 ```
 
-Install an individual skill (same mechanism for each skill below):
+Install **all** skills into the current project in one command
+(add `-g` instead of running in a project directory to install globally):
 
 ```bash
-npx skills add WolfMarkTools/WolfMark-Lab -s <skill-name> -y --full-depth
+npx skills add WolfMarkTools/WolfMark-Lab --all --full-depth
 ```
 
-### [Evidence Before Completion](./skills/evidence-before-completion/SKILL.md)
-
-Stop coding agents claiming work is complete, fixed, passing, or ready
-without evidence. The skill maps each common completion claim to the minimum
-observation that earns it, expires receipts on the next material edit, and
-requires final messages to separate verified results from unverified
-assumptions, including what to report when full verification is not possible.
-Works with any coding agent.
+Install a single skill by name (same pattern for every skill listed below):
 
 ```bash
-npx skills add WolfMarkTools/WolfMark-Lab -s evidence-before-completion -y --full-depth
+npx skills add WolfMarkTools/WolfMark-Lab -s semantic-verify -y --full-depth
 ```
 
-### [Respect Explicit Boundaries](./skills/respect-explicit-boundaries/SKILL.md)
+Skills install into `./.agents/skills/<name>/` in the current project (plus
+agent-specific links). Skill text alone is not the tool: each skill explains
+how to clone this repository and put the tool on `PYTHONPATH`.
 
-Keep explicit user boundaries in force until they are explicitly revoked.
-A later ambiguous instruction is never treated as permission to cross an
-earlier prohibition: when plausible readings require materially different
-levels of authority, the skill requires acting inside the boundary and asking
-before any step that would cross it. Covers merging, publishing, deploying,
-deleting, spending, and other external-state or approval-gated actions.
-Works with any coding agent.
+## Tools
+
+- **[Semantic Verify](./tools/semantic-verify/)** — repository-aware build/lint/type/test
+  evidence provider with structured diagnostics, bounded repair, and TDD red-before-green checks.
+- **[Change Guardian](./tools/change-guardian/)** — baseline manifests, agent-vs-user change
+  attribution, declared-scope checks, and fail-closed rollback on shared/dirty trees.
+- **[Safe Exec](./tools/safe-exec/)** — portable allow/deny/ask policy for destructive shell
+  actions, with scoped approval tokens; ships Git and Claude Code hook adapters.
+- **[DB SafeChange](./tools/db-safechange/)** — offline preflight for agent-authored migrations:
+  destructive-SQL analysis, redacted environment identity, production acknowledgement gate.
+- **[Release Captain](./tools/release-captain/)** — evidence-backed release preflight packet
+  (cleanliness, version/changelog, package contents, proof status) that stops before publish.
+- **[ReproProof](./tools/repro-proof/)** — failure-to-fixture triage: classifies CI/local
+  failures, proves reproductions with isolated reruns, verifies repairs against the same command.
+- **[ReviewTrace](./tools/reviewtrace/)** — turns tool findings on a diff into a short,
+  evidence-carrying, capped review list; style noise and speculation are dropped with reasons.
+- **[Context Budget](./tools/context-budget/)** — advisory inventory of tool/MCP token
+  footprint with smallest-relevant-subset recommendations and bounded retries.
+- **[UI Proof](./tools/ui-proof/)** — browser-journey evidence rules (visible ≠ interactive,
+  console/network failures fail proof) with an optional Playwright adapter.
+- **[Contract Proof](./tools/contract-proof/)** — webhook signature fixtures with mandatory
+  negative tests (bad signature, tampered raw body, stale replay) and provenance-or-unresolved.
+- **[Cold Case](./tools/cold-case/)** — precedent checker over reverted/closed history:
+  verbatim objections, still-binding vs expired classification, cited-waiver rule.
+- **[RepoMap](./tools/repomap/)** — selective, budget-bounded repository map for onboarding
+  (entry points, commands, generated areas), as a Rules Forge mode.
+- **[ADR Governance](./tools/adr-governance/)** — path-scoped selection of applicable
+  architecture decisions with conflict surfacing, as a Rules Forge extension.
+- **[Upgrade Pilot](./tools/upgrade-pilot/)** — evidence packet over incumbent bump PRs:
+  parsed breaking changes, export diffs, affected call sites, rollback notes.
+- **[Docs Reality](./tools/docs-reality/)** — documentation drift checker (Node, zero
+  dependencies) comparing documented commands/files/flags/config against the tree,
+  with minimal, evidence-backed corrections and JSON/Markdown reports.
+- **[LazyCodex Model Policy](./tools/lazycodex-model-policy/)** — keeps LazyCodex subagents
+  on an explicit model/reasoning policy even when LazyCodex rewrites its config.
+  Install (requires [LazyCodex](https://github.com/code-yeongyu/lazycodex) in Codex):
+  `node tools/lazycodex-model-policy/scripts/install.mjs --help` shows usage.
+- **[shared](./tools/shared/)** — shared primitives (redaction, fingerprints, approval
+  tokens) used by safe-exec, db-safechange and repro-proof. Library only; no skill.
+
+Try one end-to-end (Docs Reality against its deliberately stale fixture):
 
 ```bash
-npx skills add WolfMarkTools/WolfMark-Lab -s respect-explicit-boundaries -y --full-depth
+node tools/docs-reality/scripts/docs-reality.mjs --root tools/docs-reality/tests/fixtures/stale-sample
 ```
 
-### [Docs Reality](./skills/docs-reality/SKILL.md)
+## Skills
 
-Check user and developer documentation against the repository before trusting
-it, and fix drift with minimal, evidence-backed edits scoped to the affected
-line or section. Valid references are never rewritten; agent-instruction files
-stay with Rules Forge. Works with any coding agent.
+Install any row with `npx skills add WolfMarkTools/WolfMark-Lab -s <name> -y --full-depth`
+(all rows also install together with the `--all` command above).
+
+| Skill | Use it when |
+|---|---|
+| [semantic-verify](./skills/semantic-verify/SKILL.md) | checking a change with the repo's real checks and structured evidence |
+| [change-guardian](./skills/change-guardian/SKILL.md) | working in a shared/dirty tree; separating agent changes from user work |
+| [safe-exec](./skills/safe-exec/SKILL.md) | before destructive-looking shell commands (delete, git wipe, DB, secrets) |
+| [db-safechange](./skills/db-safechange/SKILL.md) | before running agent-authored SQL/migrations |
+| [release-captain](./skills/release-captain/SKILL.md) | preparing a release and needing a preflight packet before publishing |
+| [repro-proof](./skills/repro-proof/SKILL.md) | turning a CI/local failure into a proven reproduction before fixing |
+| [reviewtrace](./skills/reviewtrace/SKILL.md) | filtering tool findings into a short, evidence-backed review |
+| [context-budget](./skills/context-budget/SKILL.md) | many always-on tools/MCP servers; context cost and retry discipline |
+| [ui-proof](./skills/ui-proof/SKILL.md) | UI acceptance needs browser evidence, not just HTTP 200 |
+| [contract-proof](./skills/contract-proof/SKILL.md) | webhook/API integration correctness (signatures, replay, raw body) |
+| [cold-case](./skills/cold-case/SKILL.md) | before re-proposing an approach that may already have been rejected |
+| [repomap](./skills/repomap/SKILL.md) | onboarding to an unfamiliar repository within a small context budget |
+| [adr-governance](./skills/adr-governance/SKILL.md) | checking a change against recorded architecture decisions for its paths |
+| [upgrade-pilot](./skills/upgrade-pilot/SKILL.md) | reviewing a dependency bump for breakages before editing code |
+| [docs-reality](./skills/docs-reality/SKILL.md) | checking docs against the tree and fixing drift minimally |
+| [evidence-before-completion](./skills/evidence-before-completion/SKILL.md) | before claiming work is complete, fixed, passing, or ready to ship |
+| [respect-explicit-boundaries](./skills/respect-explicit-boundaries/SKILL.md) | before crossing any explicit user boundary or approval line |
+| [lazycodex-model-policy](./tools/lazycodex-model-policy/skills/lazycodex-model-policy/SKILL.md) | installing/inspecting the LazyCodex model policy (Codex only) |
+
+## Development
+
+Run every tool test suite (Python + Node):
 
 ```bash
-npx skills add WolfMarkTools/WolfMark-Lab -s docs-reality -y --full-depth
+bash scripts/test-all.sh
 ```
 
-### [LazyCodex Model Policy](./tools/lazycodex-model-policy/skills/lazycodex-model-policy/SKILL.md)
+CI runs the same command on every push and pull request.
 
-Install, inspect, customise, repair, or remove the LazyCodex model and
-reasoning policy. Codex-only: [LazyCodex](https://github.com/code-yeongyu/lazycodex)
-must already be installed in Codex. Installing the skill this way provides
-the skill text; the do-it-for-you hook layer is installed through the Codex
-plugin route described in the [tool README](./tools/lazycodex-model-policy/README.md).
+## Licence
 
-```bash
-npx skills add WolfMarkTools/WolfMark-Lab -s lazycodex-model-policy -y --full-depth
-```
-
-## License
-
-WolfMark Lab is released under the [MIT License](./LICENSE).
-
-## Tools in this repository
-
-- `tools/shared/` — Shared core primitives
-- `tools/semantic-verify/` — Semantic Verify
-- `tools/change-guardian/` — Change Guardian
-- `tools/safe-exec/` — Safe Exec
-- `tools/db-safechange/` — DB SafeChange
-- `tools/release-captain/` — Release Captain
-- `tools/repro-proof/` — ReproProof
-- `tools/reviewtrace/` — ReviewTrace
-- `tools/context-budget/` — Context Budget
-- `tools/ui-proof/` — UI Proof
-- `tools/contract-proof/` — Contract Proof
-- `tools/adr-governance/` — ADR Governance (Rules Forge extension)
-- `tools/cold-case/` — Cold Case
-- `tools/repomap/` — RepoMap (Rules Forge mode)
-- `tools/upgrade-pilot/` — Upgrade Pilot
-- `tools/docs-reality/` — Docs Reality (documentation drift checker)
+MIT — see [LICENSE](./LICENSE).
