@@ -26,14 +26,24 @@ _CRED_PARAM_RE = re.compile(r"(?i)([?&](?:token|secret|api[_-]?key|access_token|
 def sanitize_url(url):
     return _CRED_PARAM_RE.sub(r"\1<redacted>", str(url or ""))
 
+_AUTH_HEADER_RE = re.compile(r"(?i)\b(authorization)(\s*[:=]\s*)(?:(?:bearer|basic|token|digest)\s+)?[^\s,;]+")
+_BEARER_RE = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{6,}")
+
 def sanitize_text(text):
-    return _shared_redact(sanitize_url(text or ""))
+    # Full Authorization value first (scheme + credential): the shared
+    # redactor only consumes the first word, which would leave the
+    # actual credential after "Bearer" visible in both artifacts.
+    out = _AUTH_HEADER_RE.sub(r"\1\2<redacted>", sanitize_url(text or ""))
+    out = _BEARER_RE.sub(r"\1 <redacted>", out)
+    return _shared_redact(out)
 
 def _failed(network):
     out = []
     for n in network or []:
         status = n.get("status")
-        if status is None or (isinstance(status, int) and status >= 400) or status == 0:
+        if status == "unknown":
+            continue  # zero-size timing is privacy masking, not a failure signal
+        if status is None or (isinstance(status, int) and status >= 400):
             out.append(n)
     return out
 
