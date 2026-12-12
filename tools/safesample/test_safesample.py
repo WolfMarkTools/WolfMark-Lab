@@ -118,6 +118,29 @@ class TestSafeSample(unittest.TestCase):
             self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
             self.assertEqual(con.execute("SELECT COUNT(*) FROM orders o JOIN users u ON u.email=o.contact_id").fetchone()[0], 1)
 
+    def test_composite_fk_implicit_targets_by_position(self):
+        # Regression: composite FK omitting the referenced column list
+        # must resolve each component by PK position, not all components
+        # to the first PK column (child email kind became "id").
+        with tempfile.TemporaryDirectory() as d:
+            src, out = str(Path(d) / "p.db"), str(Path(d) / "s.db")
+            con = sqlite3.connect(src)
+            con.executescript("""
+            CREATE TABLE users (id INTEGER, email TEXT, PRIMARY KEY (id, email));
+            CREATE TABLE orders (oid INTEGER PRIMARY KEY, user_id INTEGER, contact_email TEXT,
+                                 FOREIGN KEY (user_id, contact_email) REFERENCES users);
+            INSERT INTO users VALUES (7, 'ada@realmail.example');
+            INSERT INTO orders VALUES (1, 7, 'ada@realmail.example');
+            """)
+            con.commit(); con.close()
+            m = scrub(src, out)
+            self.assertEqual(m["masked_columns"]["orders.contact_email"]["kind"], "email")
+            self.assertEqual(m["masked_columns"]["orders.user_id"]["kind"], "id")
+            con = sqlite3.connect(out)
+            self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
+            self.assertEqual(con.execute(
+                "SELECT COUNT(*) FROM orders o JOIN users u ON u.id=o.user_id AND u.email=o.contact_email").fetchone()[0], 1)
+
     def test_address_collisions_resolved(self):
         # Regression: address masking exempted itself from collision
         # handling — 901 distinct addresses (only 900 generated) either

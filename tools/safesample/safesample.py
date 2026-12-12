@@ -103,10 +103,11 @@ def _tables(con):
 def _columns(con, table):
     return [r[1] for r in con.execute(f'PRAGMA table_info("{table}")')]
 
-def _pk_column(con, table):
-    for r in con.execute(f'PRAGMA table_info("{table}")'):
-        if r[5]: return r[1]
-    return None
+def _pk_columns(con, table):
+    """Primary-key columns in PK ordinal order (table_info pk field is
+    the 1-based position within the key)."""
+    cols = [(r[5], r[1]) for r in con.execute(f'PRAGMA table_info("{table}")') if r[5]]
+    return [name for _pos, name in sorted(cols)]
 
 def _fk_align(con, prof, keep):
     """Declared FK child columns adopt the referenced column's kind, so
@@ -118,7 +119,11 @@ def _fk_align(con, prof, keep):
             try: fks = con.execute(f'PRAGMA foreign_key_list("{t}")').fetchall()
             except Exception: continue
             for fk in fks:  # (id, seq, table, from, to, on_update, on_delete, match)
-                child, parent_table, parent_col = fk[3], fk[2], fk[4] or _pk_column(con, fk[2])
+                # Implicit referenced columns resolve by component position
+                # (fk[1] = seq) within the parent primary key.
+                pk_cols = _pk_columns(con, fk[2])
+                parent_col = fk[4] or (pk_cols[fk[1]] if fk[1] is not None and fk[1] < len(pk_cols) else None)
+                child, parent_table = fk[3], fk[2]
                 if f"{t}.{child}" in keep: continue
                 parent_kind = prof.get(parent_table, {}).get(parent_col) if parent_col else None
                 if parent_kind: prof[t][child] = parent_kind
