@@ -71,6 +71,9 @@ how to clone this repository and put the tool on `PYTHONPATH`.
   on an explicit model/reasoning policy even when LazyCodex rewrites its config.
   Install (requires [LazyCodex](https://github.com/code-yeongyu/lazycodex) in Codex):
   `node tools/lazycodex-model-policy/scripts/install.mjs --help` shows usage.
+- **[SafeSample](./tools/safesample/)** — anonymised database snapshots an agent may safely
+  touch: PII profiling, deterministic FK-consistent masking, residual verification, and a
+  proof note that lists unverified columns honestly (SQLite engine in v0.1).
 - **[BugBundle](./tools/bugbundle/)** — turns a human browser bug report (capture snippet:
   URL, viewport, console errors, failed requests, clicked element) into a local agent-ready
   bundle folder with secrets scrubbed.
@@ -117,6 +120,7 @@ npx skills add WolfMarkTools/WolfMark-Lab -s docs-reality -y --full-depth
 | [lazycodex-model-policy](./tools/lazycodex-model-policy/skills/lazycodex-model-policy/SKILL.md) | installing/inspecting the LazyCodex model policy (Codex only) |
 | [envvault](./skills/envvault/SKILL.md) | running/testing an app whose .env secrets must stay out of agent context |
 | [bugbundle](./skills/bugbundle/SKILL.md) | a human reported a browser bug vaguely and it needs an agent-ready bundle |
+| [safesample](./skills/safesample/SKILL.md) | before giving an agent a copy of a real database |
 
 ## Development
 
