@@ -21,7 +21,7 @@ python3 -m unittest discover -s tools/repro-proof -v
 
 ## Version and licence
 
-Version 0.1.0 — see `CHANGELOG.md`. Licence: MIT (see the repository-root `LICENSE`).
+Version 0.1.1 — see `CHANGELOG.md`. Licence: MIT (see the repository-root `LICENSE`).
 
 ## Limits
 
